@@ -68,7 +68,7 @@ class AdaptiveCUSUMDetector(AbstractDecisionLayer):
             return False, 0.0
 
         if self.tracker == 0.0:
-            recent_window = self.history[-15:]
+            recent_window = list(self.history)[-15:]
             self.floor = 0.95 * self.floor + 0.05 * (np.mean(recent_window) + 0.5 * np.std(recent_window))
 
         self.tracker = max(0.0, self.tracker + signal - self.floor)
