@@ -1,0 +1,52 @@
+name: OSES Integration Sandbox
+
+on:
+  push:
+    branches:
+      - sandbox/oses-integration-20261224
+  pull_request:
+    branches:
+      - sandbox/oses-integration-20261224
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oses-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Full test suite (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=1.24,<3" pytest
+
+      - name: Compile all project Python files
+        run: python -m compileall -q streaming_guardian benchmarks tests scenarios
+
+      - name: Smoke-test package imports
+        run: |
+          python -c "import streaming_guardian"
+          python -c "import streaming_guardian.detectors.models"
+          python -c "from streaming_guardian.detectors import StandardizedCUSUMDetector"
+
+      - name: Run every test
+        run: python -m pytest -q
