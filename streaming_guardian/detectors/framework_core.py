@@ -1,6 +1,5 @@
-import time
-import sys
 import math
+from collections import deque
 from numbers import Integral, Real
 import numpy as np
 from abc import ABC, abstractmethod
@@ -35,7 +34,7 @@ class AdaptiveCUSUMDetector(AbstractDecisionLayer):
         if isinstance(burn_in, bool) or not isinstance(burn_in, Integral) or burn_in < 2:
             raise ValueError("burn_in must be an integer >= 2.")
         self.burn_in = int(burn_in)
-        self.history = []
+        self.history = deque(maxlen=max(self.burn_in, 15))
         self.tracker = 0.0
         self.floor = 0.0
         self.h = 4.605
@@ -43,12 +42,20 @@ class AdaptiveCUSUMDetector(AbstractDecisionLayer):
 
     @staticmethod
     def _validate_signal(signal):
-        if isinstance(signal, (bool, np.bool_)) or not isinstance(signal, Real):
+        if isinstance(signal, (bool, np.bool_)) or not isinstance(signal, (Real, np.floating)):
             raise ValueError("signal must be a finite real scalar.")
         value = float(signal)
         if not math.isfinite(value):
             raise ValueError("signal must be a finite real scalar.")
         return value
+
+    def reset(self):
+        """Reset calibration and accumulated state for a new stream."""
+        self.history.clear()
+        self.tracker = 0.0
+        self.floor = 0.0
+        self.h = 4.605
+        self.step = 0
 
     def update(self, signal):
         # Validate before mutating detector state.
@@ -65,7 +72,7 @@ class AdaptiveCUSUMDetector(AbstractDecisionLayer):
             self.floor = 0.95 * self.floor + 0.05 * (np.mean(recent_window) + 0.5 * np.std(recent_window))
 
         self.tracker = max(0.0, self.tracker + signal - self.floor)
-        return self.tracker > self.h, self.tracker
+        return bool(self.tracker > self.h), float(self.tracker)
 
 if __name__ == "__main__":
     from .models import CUSUMDecisionEngine, SimpleMovingAverageDetector, EWMADetector
