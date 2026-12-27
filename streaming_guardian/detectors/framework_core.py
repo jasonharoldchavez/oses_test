@@ -51,7 +51,8 @@ class AdaptiveCUSUMDetector(AbstractDecisionLayer):
 
     def reset(self):
         """Reset calibration and accumulated state for a new stream."""
-        self.history.clear()
+        # A reset starts a new calibration phase, so restore the burn-in buffer.
+        self.history = deque(maxlen=max(self.burn_in, 15))
         self.tracker = 0.0
         self.floor = 0.0
         self.h = 4.605
@@ -65,6 +66,10 @@ class AdaptiveCUSUMDetector(AbstractDecisionLayer):
         if self.step <= self.burn_in:
             if self.step == self.burn_in:
                 self.floor = float(np.mean(self.history) + 0.5 * np.std(self.history))
+                # Retain the calibration result, but keep only the 15 samples
+                # needed by subsequent adaptive-floor updates.
+                if self.history.maxlen > 15:
+                    self.history = deque(self.history, maxlen=15)
             return False, 0.0
 
         if self.tracker == 0.0:

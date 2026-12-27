@@ -33,6 +33,81 @@ def test_adaptive_history_is_bounded_and_resettable():
     assert len(detector.history) == 0
 
 
+def test_adaptive_history_shrinks_after_large_burn_in_and_reset_restores_capacity():
+    burn_in = 40
+    detector = AdaptiveCUSUMDetector(burn_in=burn_in)
+
+    for _ in range(burn_in):
+        alarm, score = detector.update(10.0)
+        assert alarm is False and score == 0.0
+
+    assert detector.step == burn_in
+    assert detector.history.maxlen == 15
+    assert len(detector.history) == 15
+
+    for _ in range(100):
+        detector.update(10.0)
+    assert detector.history.maxlen == 15
+    assert len(detector.history) == 15
+
+    detector.reset()
+    assert detector.history.maxlen == burn_in
+    assert len(detector.history) == 0
+
+    for _ in range(burn_in):
+        detector.update(10.0)
+    assert detector.history.maxlen == 15
+    assert len(detector.history) == 15
+
+
+def test_package_root_reexports_same_detector_objects():
+    import streaming_guardian as package
+    import streaming_guardian.detectors as detectors
+
+    assert package.__all__ == detectors.__all__
+    for name in detectors.__all__:
+        assert getattr(package, name) is getattr(detectors, name)
+
+
+def test_fixed_cusum_detects_upward_step_and_reset_clears_accumulator():
+    detector = CUSUMDecisionEngine(threshold_h=2.0, noise_floor=10.0)
+    alarm, score = detector.update(13.0)
+    assert alarm is True and score == 3.0
+
+    detector.reset()
+    assert detector.tracker == 0.0
+    assert detector.update(10.0) == (False, 0.0)
+
+
+def test_sma_detects_step_and_reset_clears_window():
+    detector = SimpleMovingAverageDetector(
+        window_size=2, threshold_multiplier=1.0, min_std=0.0
+    )
+    assert detector.update(1.0) == (False, 0.0)
+    assert detector.update(1.0) == (False, 0.0)
+    assert detector.update(10.0) == (True, 9.0)
+
+    detector.reset()
+    assert len(detector.history) == 0
+    assert detector.update(1.0) == (False, 0.0)
+
+
+def test_ewma_detects_step_and_reset_restores_seed_state():
+    detector = EWMADetector(
+        alpha=0.5, threshold_multiplier=1.0,
+        min_variance=0.1, variance_alpha=0.1,
+    )
+    assert detector.update(0.0) == (False, 0.0)
+    assert detector.update(0.0) == (False, 0.0)
+    alarm, score = detector.update(10.0)
+    assert alarm is True and score == 5.0
+
+    detector.reset()
+    assert detector.ewma is None
+    assert detector.variance == 0.1
+    assert detector.update(0.0) == (False, 0.0)
+
+
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), True, np.bool_(True), None, "x"])
 def test_invalid_values_do_not_mutate_each_detector(bad):
     for detector in (CUSUMDecisionEngine(), SimpleMovingAverageDetector(2),
