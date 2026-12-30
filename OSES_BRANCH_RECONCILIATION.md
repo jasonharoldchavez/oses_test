@@ -16,7 +16,7 @@ runtime scenario has been validated.
 
 ## Branch inventory
 
-The repository had 15 branch names and 10 distinct commit heads at audit time.
+The repository had 16 branch names and 11 distinct commit heads at audit time.
 
 | Branch | Relationship to release candidate | Decision |
 |---|---|---|
