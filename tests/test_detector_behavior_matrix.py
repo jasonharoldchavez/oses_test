@@ -16,7 +16,7 @@ from streaming_guardian.detectors import (
 DETECTOR_CASES = [
     pytest.param(
         "fixed_cusum",
-        lambda: CUSUMDecisionEngine(threshold_h=1.0, noise_floor=0.0),
+        lambda: CUSUMDecisionEngine(threshold_h=4.6, noise_floor=0.5),
         id="fixed-cusum",
     ),
     pytest.param(
@@ -44,7 +44,7 @@ DETECTOR_CASES = [
     pytest.param(
         "standardized_cusum",
         lambda: StandardizedCUSUMDetector(
-            burn_in=20, k=0.5, h=5.0, min_std=1e-6
+            burn_in=20, k=0.5, h=16.0, min_std=1e-6
         ),
         id="standardized-cusum",
     ),
