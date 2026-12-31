@@ -22,3 +22,8 @@ dependencies = [
 
 [tool.setuptools]
 packages = ["streaming_guardian", "streaming_guardian.detectors", "scenarios"]
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: deterministic scenario and behavioral regression coverage",
+]
