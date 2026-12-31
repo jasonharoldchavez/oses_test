@@ -4,18 +4,26 @@ on:
   push:
     branches:
       - main
-      - hardening-oses-benchmarks
+      - develop
+      - integration/oses-release-candidate-20261227
   pull_request:
     branches:
       - main
+      - develop
+      - sandbox/oses-integration-20261224
 
 permissions:
   contents: read
 
+concurrency:
+  group: streaming-guardian-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
-    name: Validate Streaming Guardian
+    name: Full test suite (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -25,21 +33,83 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install core test dependencies
+      - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install "numpy>=1.24,<3" pytest
 
-      - name: Compile source and benchmark modules
-        run: python -m compileall -q streaming_guardian benchmarks tests
+      - name: Compile project Python files
+        run: python -m compileall -q streaming_guardian benchmarks tests scenarios
 
-      - name: Run detector and metric regression tests
+      - name: Smoke-test public package and scenario imports
         run: |
-          python -m pytest -q             tests/test_detector.py             tests/test_detector_validation.py             tests/test_benchmark_metrics.py \
-            tests/test_certificate.py \
-            tests/test_benchmark_runner.py
+          python -c "import streaming_guardian"
+          python -c "import streaming_guardian.detectors.models"
+          python -c "from streaming_guardian.detectors import StandardizedCUSUMDetector"
+          python -c "from scenarios.generators import DynamicSensor; from streaming_guardian.detectors.framework_core import AbstractMeasurementLayer; assert isinstance(DynamicSensor(scale=0.0), AbstractMeasurementLayer)"
+
+      - name: Run complete test suite
+        run: python -m pytest -q
+
+  package:
+    name: Build and inspect wheel and source distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=1.24,<3" build
+
+      - name: Build distributions
+        run: python -m build
+
+      - name: Inspect package contents and metadata
+        run: |
+          python - <<'PY'
+          import glob
+          import tarfile
+          import zipfile
+          from email.parser import Parser
+
+          wheels = glob.glob("dist/*.whl")
+          sdists = glob.glob("dist/*.tar.gz")
+          assert len(wheels) == 1, f"Expected one wheel, found {wheels}"
+          assert len(sdists) == 1, f"Expected one sdist, found {sdists}"
+
+          with zipfile.ZipFile(wheels[0]) as archive:
+              names = archive.namelist()
+              assert "streaming_guardian/__init__.py" in names
+              assert "streaming_guardian/detectors/framework_core.py" in names
+              assert "streaming_guardian/detectors/standardized_cusum.py" in names
+              metadata_files = [name for name in names if name.endswith(".dist-info/METADATA")]
+              assert len(metadata_files) == 1
+              metadata = Parser().parsestr(archive.read(metadata_files[0]).decode("utf-8"))
+              assert metadata["Name"] == "streaming_guardian"
+              assert metadata["Version"] == "1.0.0"
+
+          with tarfile.open(sdists[0], "r:gz") as archive:
+              names = archive.getnames()
+              assert any(name.endswith("/streaming_guardian/__init__.py") for name in names)
+              assert any(name.endswith("/pyproject.toml") for name in names)
+
+          print("Wheel and sdist contents/metadata verified.")
+          PY
+
+      - name: Install built wheel into isolated target and smoke-test
+        run: |
+          python -m pip install --no-deps --target "$RUNNER_TEMP/streaming-guardian-wheel" dist/*.whl
+          PYTHONPATH="$RUNNER_TEMP/streaming-guardian-wheel" python -c "from streaming_guardian import AdaptiveCUSUMDetector, StandardizedCUSUMDetector; assert AdaptiveCUSUMDetector and StandardizedCUSUMDetector"

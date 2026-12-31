@@ -8,7 +8,11 @@ from __future__ import annotations
 import math
 from numbers import Integral, Real
 
-class StandardizedCUSUMDetector:
+import numpy as np
+
+from .framework_core import AbstractDecisionLayer
+
+class StandardizedCUSUMDetector(AbstractDecisionLayer):
     """Two-sided CUSUM over observations standardized by a frozen baseline."""
     def __init__(self, burn_in=30, k=0.5, h=5.0, min_std=1e-9):
         if isinstance(burn_in, bool) or not isinstance(burn_in, Integral) or burn_in < 2:
@@ -21,7 +25,7 @@ class StandardizedCUSUMDetector:
 
     @staticmethod
     def _finite(value, name):
-        if isinstance(value, bool) or not isinstance(value, Real):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (Real, np.floating)):
             raise ValueError(f"{name} must be a finite real scalar.")
         value = float(value)
         if not math.isfinite(value):
@@ -79,4 +83,4 @@ class StandardizedCUSUMDetector:
             self.alarm_count += 1
             self.positive_sum = 0.0
             self.negative_sum = 0.0
-        return alarm, float(score)
+        return bool(alarm), float(score)

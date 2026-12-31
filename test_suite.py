@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from framework_core import AdaptiveCUSUMDetector
+from streaming_guardian.detectors import AdaptiveCUSUMDetector
 
 class TestEnterpriseCUSUMEngine(unittest.TestCase):
     
