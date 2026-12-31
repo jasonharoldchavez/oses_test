@@ -76,7 +76,7 @@ def test_adaptive_calibration_uses_only_burn_in_samples_and_reset_restarts_it():
     assert detector.tracker == 0.0
     assert detector.floor == 0.0
     assert len(detector.history) == 0
-    assert detector.history.maxlen == 3
+    assert detector.history.maxlen == 15  # Bounded rolling buffer after reset.
 
 
 @pytest.mark.parametrize("bad_burn_in", [0, 1, -1, 2.5, True, "30", None])
